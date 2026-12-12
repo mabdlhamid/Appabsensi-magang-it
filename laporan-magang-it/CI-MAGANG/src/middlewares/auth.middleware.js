@@ -1,5 +1,5 @@
 const prisma = require("../config/database");
-const { bacaToken } = require("../utils/token");
+const { bacaToken, TokenError } = require("../utils/token");
 
 async function autentikasi(req, res, next) {
   const match = /^Bearer\s+(.+)$/i.exec(req.get("authorization") ?? "");
@@ -8,8 +8,8 @@ async function autentikasi(req, res, next) {
   try {
     claims = bacaToken(match[1]);
   } catch (error) {
-    if (error.message === "JWT_SECRET wajib diatur dan minimal 32 karakter.") return next(error);
-    return res.status(401).json({ message: "Token tidak valid atau kedaluwarsa." });
+    if (error instanceof TokenError) return res.status(401).json({ message: "Token tidak valid atau kedaluwarsa." });
+    return next(error);
   }
   try {
     const user = await prisma.user.findUnique({ where: { id: claims.id }, include: { role: true } });
