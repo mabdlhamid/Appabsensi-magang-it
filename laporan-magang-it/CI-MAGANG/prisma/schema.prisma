@@ -1,0 +1,184 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum StatusPeserta {
+  AKTIF
+  SELESAI
+  DIBATALKAN
+}
+
+enum StatusKegiatan {
+  MENUNGGU
+  DISETUJUI
+  PERLU_REVISI
+  DITOLAK
+}
+
+
+enum StatusKehadiran {
+  HADIR
+  IZIN
+  SAKIT
+  ALPA
+}
+enum StatusPersetujuan {
+  MENUNGGU
+  DISETUJUI
+  DITOLAK
+}
+enum StatusMonitoring {
+  BERJALAN
+  PERLU_PERHATIAN
+  SELESAI
+}
+
+model User {
+  id             Int      @id @default(autoincrement())
+  username       String   @unique @db.VarChar(100)
+  passwordHash   String   @map("password_hash") @db.VarChar(255)
+  nama           String   @db.VarChar(191)
+  email          String?  @unique @db.VarChar(191)
+  roleId         Int      @default(3) @map("role_id")
+  aktif          Boolean  @default(true)
+  dibuatPada     DateTime @default(now()) @map("dibuat_pada") @db.DateTime(3)
+  diperbaruiPada DateTime @updatedAt @map("diperbarui_pada") @db.DateTime(3)
+
+  profilPeserta      Peserta?    @relation("PesertaAkun")
+  pesertaBinaan      Peserta[]   @relation("PesertaCI")
+  feedback           Feedback[]  @relation("FeedbackPenulis")
+  kehadiranDisetujui Kehadiran[] @relation("KehadiranDisetujuiOleh")
+  
+monitoringDibuat Monitoring[] @relation("MonitoringCI")
+  role             Role     @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  @@index([roleId])
+  @@map("users")
+}
+
+model Role {
+  id    Int    @id
+  kode  String @unique @db.VarChar(30)
+  nama  String @db.VarChar(100)
+  users User[]
+
+  @@map("roles")
+}
+
+model Peserta {
+  id             Int           @id @default(autoincrement())
+  userId         Int           @unique @map("user_id")
+  ciUserId       Int?          @map("ci_user_id")
+  institusi      String?       @db.VarChar(191)
+  jurusan        String?       @db.VarChar(191)
+  tanggalMulai   DateTime?     @map("tanggal_mulai") @db.Date
+  tanggalSelesai DateTime?     @map("tanggal_selesai") @db.Date
+  status         StatusPeserta @default(AKTIF)
+  dibuatPada     DateTime      @default(now()) @map("dibuat_pada") @db.DateTime(3)
+  diperbaruiPada DateTime      @updatedAt @map("diperbarui_pada") @db.DateTime(3)
+
+  user      User        @relation("PesertaAkun", fields: [userId], references: [id], onDelete: Cascade)
+  ci        User?       @relation("PesertaCI", fields: [ciUserId], references: [id], onDelete: SetNull)
+  kegiatan  Kegiatan[]
+  kehadiran Kehadiran[]
+  monitoring Monitoring[]
+
+  @@index([ciUserId])
+  @@index([status])
+  @@map("peserta")
+}
+
+model JenisKegiatan {
+  id         Int      @id @default(autoincrement())
+  nama       String   @unique @db.VarChar(100)
+  deskripsi  String?  @db.Text
+  dibuatPada DateTime @default(now()) @map("dibuat_pada") @db.DateTime(3)
+
+  kegiatan Kegiatan[]
+
+  @@map("jenis_kegiatan")
+}
+
+model Kegiatan {
+  id             Int            @id @default(autoincrement())
+  pesertaId      Int            @map("peserta_id")
+  jenisId        Int            @map("jenis_id")
+  tanggal        DateTime       @db.Date
+  judul          String         @db.VarChar(191)
+  uraian         String         @db.Text
+  status         StatusKegiatan @default(MENUNGGU)
+  dibuatPada     DateTime       @default(now()) @map("dibuat_pada") @db.DateTime(3)
+  diperbaruiPada DateTime       @updatedAt @map("diperbarui_pada") @db.DateTime(3)
+
+  peserta  Peserta       @relation(fields: [pesertaId], references: [id], onDelete: Cascade)
+  jenis    JenisKegiatan @relation(fields: [jenisId], references: [id], onDelete: Restrict)
+  feedback Feedback[]
+
+  @@index([pesertaId, tanggal])
+  @@index([jenisId])
+  @@index([status])
+  @@map("kegiatan")
+}
+
+model Feedback {
+  id         Int      @id @default(autoincrement())
+  kegiatanId Int      @map("kegiatan_id")
+  ciUserId   Int?     @map("ci_user_id")
+  isi        String   @db.Text
+  dibuatPada DateTime @default(now()) @map("dibuat_pada") @db.DateTime(3)
+
+  kegiatan Kegiatan @relation(fields: [kegiatanId], references: [id], onDelete: Cascade)
+  penulis  User?    @relation("FeedbackPenulis", fields: [ciUserId], references: [id], onDelete: SetNull)
+
+  @@index([kegiatanId, dibuatPada])
+  @@index([ciUserId])
+  @@map("feedback")
+}
+
+model Kehadiran {
+  id                Int                @id @default(autoincrement())
+  pesertaId         Int                @map("peserta_id")
+  tanggal           DateTime           @db.Date
+  status            StatusKehadiran
+  checkInPada       DateTime?          @map("check_in_pada") @db.DateTime(3)
+  checkOutPada      DateTime?          @map("check_out_pada") @db.DateTime(3)
+  alasan            String?            @db.Text
+  buktiUrl          String?            @map("bukti_url") @db.VarChar(2048)
+  statusPersetujuan StatusPersetujuan? @map("status_persetujuan")
+  disetujuiOleh     Int?               @map("disetujui_oleh")
+  disetujuiPada     DateTime?          @map("disetujui_pada") @db.DateTime(3)
+  catatanPenolakan  String?            @map("catatan_penolakan") @db.Text
+  dibuatPada        DateTime           @default(now()) @map("dibuat_pada") @db.DateTime(3)
+  diperbaruiPada    DateTime           @updatedAt @map("diperbarui_pada") @db.DateTime(3)
+
+  peserta Peserta @relation(fields: [pesertaId], references: [id], onDelete: Cascade)
+  ci      User?   @relation("KehadiranDisetujuiOleh", fields: [disetujuiOleh], references: [id], onDelete: SetNull)
+
+  @@unique([pesertaId, tanggal])
+  @@index([statusPersetujuan, tanggal])
+  @@map("kehadiran")
+}
+
+model Monitoring {
+  id             Int              @id @default(autoincrement())
+  pesertaId      Int              @map("peserta_id")
+  ciUserId       Int?             @map("ci_user_id")
+  periodeMulai   DateTime         @map("periode_mulai") @db.Date
+  periodeSelesai DateTime?        @map("periode_selesai") @db.Date
+  catatan        String           @db.Text
+  status         StatusMonitoring @default(BERJALAN)
+  dibuatPada     DateTime         @default(now()) @map("dibuat_pada") @db.DateTime(3)
+  diperbaruiPada DateTime         @updatedAt @map("diperbarui_pada") @db.DateTime(3)
+
+  peserta Peserta @relation(fields: [pesertaId], references: [id], onDelete: Cascade)
+  ci      User?   @relation("MonitoringCI", fields: [ciUserId], references: [id], onDelete: SetNull)
+
+  @@index([pesertaId, periodeMulai])
+  @@index([ciUserId])
+  @@index([status])
+  @@map("monitoring")
+}
