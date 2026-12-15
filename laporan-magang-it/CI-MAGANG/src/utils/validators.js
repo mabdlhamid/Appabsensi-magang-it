@@ -2,6 +2,8 @@ const { ROLE_IDS } = require("./roles");
 
 const USERNAME_RE = /^[A-Za-z0-9._-]{3,20}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const TANGGAL_RE = /^\d{4}-\d{2}-\d{2}$/;
+const STATUS_KEGIATAN = Object.freeze(["MENUNGGU", "DISETUJUI", "PERLU_REVISI", "DITOLAK"]);
 
 function validateUsername(username) {
   if (typeof username !== "string" || !USERNAME_RE.test(username.trim())) {
@@ -49,7 +51,56 @@ function parseId(value) {
   return Number.isSafeInteger(n) && n >= 1 ? n : null;
 }
 
+// ---------- Kegiatan ----------
+
+// "YYYY-MM-DD" -> Date (UTC tengah malam), atau null jika format/tanggal tidak valid (mis. 2026-02-31).
+function parseTanggal(value) {
+  if (typeof value !== "string" || !TANGGAL_RE.test(value)) return null;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) return null;
+  return date;
+}
+
+function formatTanggal(date) {
+  return date.toISOString().slice(0, 10);
+}
+
+function tanggalHariIni() {
+  return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Makassar" });
+}
+
+function validateJudul(judul) {
+  if (typeof judul !== "string" || !judul.trim() || judul.trim().length > 191) return "Judul wajib diisi (maksimal 191 karakter).";
+  return null;
+}
+
+function validateUraian(uraian) {
+  if (typeof uraian !== "string" || !uraian.trim() || uraian.trim().length > 5000) return "Uraian wajib diisi (maksimal 5000 karakter).";
+  return null;
+}
+
+// Catatan/feedback: teks maksimal 2000 karakter; wajib atau opsional.
+function validateCatatan(value, { wajib }) {
+  const kosong = value === undefined || value === null || (typeof value === "string" && !value.trim());
+  if (kosong) return wajib ? "Catatan wajib diisi." : null;
+  if (typeof value !== "string" || value.trim().length > 2000) return "Catatan harus berupa teks (maksimal 2000 karakter).";
+  return null;
+}
+
+// Query ?page=1&limit=20 (limit maksimal 100).
+function parsePagination(query) {
+  const page = query.page === undefined ? 1 : parseId(query.page);
+  const limit = query.limit === undefined ? 20 : parseId(query.limit);
+  if (page === null || limit === null || limit > 100) {
+    return { error: "page dan limit harus bilangan bulat positif (limit maksimal 100)." };
+  }
+  return { page, limit };
+}
+
 module.exports = {
-  USERNAME_RE, validateUsername, validateNama, validatePassword, validateRole,
+  USERNAME_RE, STATUS_KEGIATAN,
+  validateUsername, validateNama, validatePassword, validateRole,
   normalizeEmail, validateOptionalText, parseId,
+  parseTanggal, formatTanggal, tanggalHariIni,
+  validateJudul, validateUraian, validateCatatan, parsePagination,
 };
